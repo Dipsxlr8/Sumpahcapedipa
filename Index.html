@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Full Tracker & Gesture</title>
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: sans-serif;
+        }
+
+        .container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        #input_video {
+            display: none;
+        }
+
+        #output_canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            z-index: 10;
+            background: rgba(0,0,0,0.8);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            border: 1px solid #333;
+        }
+
+        .status {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            color: white;
+            font-size: 14px;
+            z-index: 10;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 1px solid #444;
+        }
+
+        .error {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ff4444;
+            font-size: 18px;
+            z-index: 10;
+            background: rgba(0,0,0,0.9);
+            padding: 20px;
+            border-radius: 10px;
+            display: none;
+            text-align: center;
+        }
+
+        /* Kotak Gesture Merah Transparan 30% di Kanan Atas */
+        .gesture-box {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background-color: rgba(220, 20, 60, 0.3); /* Merah Opacity 30% */
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 15px 20px;
+            border-radius: 12px;
+            text-align: center;
+            z-index: 100;
+            display: none; /* Sembunyi sampai ada gesture */
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .gesture-output {
+            font-size: 18px;
+            font-weight: bold;
+            color: #ffffff;
+            line-height: 1.4;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.8); /* Biar teksnya menonjol */
+        }
+    </style>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic/holistic.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+    <div class="loading" id="loadingText">
+        🔄 Follow ig gw dips_aja.<br>
+        <small style="font-size: 14px; color: #aaa;">tunggu 5-10 detik</small>
+    </div>
+
+    <div class="status" id="statusText">
+        📊 Status: Menunggu kamera...
+    </div>
+
+    <div class="gesture-box" id="gestureBox">
+        <div class="gesture-output" id="gestureOutput"></div>
+    </div>
+
+    <div class="error" id="errorText"></div>
+
+    <div class="container">
+        <video id="input_video" playsinline></video>
+        <canvas id="output_canvas"></canvas>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const loadingText = document.getElementById('loadingText');
+        const statusText = document.getElementById('statusText');
+        const errorText = document.getElementById('errorText');
+        const gestureBox = document.getElementById('gestureBox');
+        const gestureOutput = document.getElementById('gestureOutput');
+
+        let frameCount = 0;
+
+        function showError(message) {
+            errorText.style.display = 'block';
+            errorText.innerHTML = `❌ ${message}`;
+            loadingText.style.display = 'none';
+        }
+
+        function updateStatus(message) {
+            statusText.innerHTML = message;
+        }
+
+        function detectHandGesture(landmarks) {
+            if (!landmarks) return null;
+
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+            const wrist = landmarks[0];
+
+            const isIndexOpen = landmarks[8].y < landmarks[6].y;
+            const isMiddleOpen = landmarks[12].y < landmarks[10].y;
+            const isRingOpen = landmarks[16].y < landmarks[14].y;
+            const isPinkyOpen = landmarks[20].y < landmarks[18].y;
+
+            const thumbIndexDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+
+            const isThumbUp = thumbTip.y < landmarks[2].y && thumbTip.y < wrist.y && !isIndexOpen && !isMiddleOpen && !isRingOpen && !isPinkyOpen;
+            const isThumbDown = thumbTip.y > landmarks[2].y && thumbTip.y > wrist.y && !isIndexOpen && !isMiddleOpen && !isRingOpen && !isPinkyOpen;
+
+            if (thumbIndexDist < 0.05 && !isMiddleOpen && !isRingOpen && !isPinkyOpen) return "Saranghaeyo<br>🫰";
+            if (thumbIndexDist < 0.05 && isMiddleOpen && isRingOpen && isPinkyOpen) return "OK Sign<br>👌";
+            if (isThumbUp) return "Mantap<br>👍";
+            if (isThumbDown) return "Dislike<br>👎";
+            if (isIndexOpen && !isMiddleOpen && !isRingOpen && !isPinkyOpen && thumbTip.y > landmarks[3].y) return "Telunjuk<br>☝️";
+            if (isIndexOpen && !isMiddleOpen && !isRingOpen && !isPinkyOpen && thumbTip.y < landmarks[3].y) return "Pistol<br>🔫";
+            if (!isIndexOpen && !isMiddleOpen && !isRingOpen && isPinkyOpen) return "Janji<br>🤙";
+            if (isIndexOpen && isMiddleOpen && !isRingOpen && !isPinkyOpen) return "Peace<br>✌️";
+            if (isIndexOpen && !isMiddleOpen && !isRingOpen && isPinkyOpen) return "Metal<br>🤘";
+            if (!isIndexOpen && isMiddleOpen && !isRingOpen && !isPinkyOpen) return "Jari Tengah<br>🖕";
+            if (!isIndexOpen && !isMiddleOpen && !isRingOpen && !isPinkyOpen) return "Mengepal<br>✊";
+            if (isIndexOpen && isMiddleOpen && isRingOpen && isPinkyOpen) return "Terbuka<br>🖐️";
+
+            return null;
+        }
+
+        function detectBodyGesture(poseLandmarks) {
+            if (!poseLandmarks) return null;
+            const leftWrist = poseLandmarks[15];
+            const rightWrist = poseLandmarks[16];
+            const leftShoulder = poseLandmarks[11];
+            const rightShoulder = poseLandmarks[12];
+            const leftEar = poseLandmarks[7];
+            const rightEar = poseLandmarks[8];
+
+            if (leftWrist.visibility > 0.5 && rightWrist.visibility > 0.5) {
+                if (leftWrist.x < rightWrist.x && leftWrist.y > leftShoulder.y && rightWrist.y > rightShoulder.y) {
+                    return "Menyilang<br>🙅";
+                }
+                if (leftWrist.y < leftShoulder.y && Math.abs(leftWrist.y - leftEar.y) < 0.15 &&
+                    rightWrist.y < rightShoulder.y && Math.abs(rightWrist.y - rightEar.y) < 0.15) {
+                    return "Pegang Kepala<br>🙆";
+                }
+            }
+            return null;
+        }
+
+        function onResults(results) {
+            frameCount++;
+            
+            // Hilangkan layar loading setelah AI mulai jalan (sekitar frame ke-10)
+            if (frameCount > 10) {
+                loadingText.style.display = 'none';
+            }
+            
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+            
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            let detected = [];
+            let faceCount = 0;
+            let handCount = 0;
+
+            // 1. Wajah
+            if (results.faceLandmarks) {
+                faceCount = 1;
+                drawConnectors(canvasCtx, results.faceLandmarks, FACEMESH_CONTOURS, {color: '#EEEEEE50', lineWidth: 1});
+            }
+
+            // 2. Tangan Kiri
+            if (results.leftHandLandmarks) {
+                handCount++;
+                drawConnectors(canvasCtx, results.leftHandLandmarks, HAND_CONNECTIONS, {color: '#FF0000', lineWidth: 4});
+                drawLandmarks(canvasCtx, results.leftHandLandmarks, {color: '#FF0000', lineWidth: 2, radius: 4});
+                const g = detectHandGesture(results.leftHandLandmarks);
+                if(g) detected.push(g);
+            }
+
+            // 3. Tangan Kanan
+            if (results.rightHandLandmarks) {
+                handCount++;
+                drawConnectors(canvasCtx, results.rightHandLandmarks, HAND_CONNECTIONS, {color: '#FF0000', lineWidth: 4});
+                drawLandmarks(canvasCtx, results.rightHandLandmarks, {color: '#FF0000', lineWidth: 2, radius: 4});
+                const g = detectHandGesture(results.rightHandLandmarks);
+                if(g) detected.push(g);
+            }
+
+            // 4. Badan
+            if (results.poseLandmarks) {
+                const leftShoulderVis = results.poseLandmarks[11].visibility;
+                const rightShoulderVis = results.poseLandmarks[12].visibility;
+                
+                if (leftShoulderVis > 0.4 || rightShoulderVis > 0.4) {
+                    drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS, {color: '#00FFCC', lineWidth: 4});
+                    drawLandmarks(canvasCtx, results.poseLandmarks, {color: '#FF3366', lineWidth: 2, radius: 3});
+                    
+                    const bodyG = detectBodyGesture(results.poseLandmarks);
+                    if (bodyG) detected.push(bodyG);
+                }
+            }
+
+            // Update UI Status Bar di kiri atas
+            updateStatus(`👤 Wajah: ${faceCount} | ✋ Tangan: ${handCount} | 🎬 Frame: ${frameCount}`);
+
+            // Update Kotak Merah Kanan Atas
+            if (detected.length > 0) {
+                gestureBox.style.display = 'flex';
+                const uniqueGestures = [...new Set(detected)]; // Filter agar tidak dobel teksnya
+                gestureOutput.innerHTML = uniqueGestures.join('<br><br>'); 
+            } else {
+                gestureBox.style.display = 'none';
+                gestureOutput.innerHTML = "";
+            }
+            
+            canvasCtx.restore();
+        }
+
+        // Setup MediaPipe
+        const holistic = new Holistic({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}`;
+        }});
+
+        holistic.setOptions({
+            modelComplexity: 0,
+            smoothLandmarks: true,
+            enableSegmentation: false,
+            refineFaceLandmarks: false,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        holistic.onResults(onResults);
+
+        // Setup Kamera (Resolusi aslimu 1280x720)
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                try {
+                    await holistic.send({image: videoElement});
+                } catch (error) {
+                    console.error('Error frame:', error);
+                }
+            },
+            width: 1280,
+            height: 720,
+            facingMode: 'user'
+        });
+
+        camera.start()
+            .then(() => console.log('Kamera OK'))
+            .catch(error => showError('Gagal akses kamera! Pastikan izin diberikan.'));
+    </script>
+</body>
+</html>
